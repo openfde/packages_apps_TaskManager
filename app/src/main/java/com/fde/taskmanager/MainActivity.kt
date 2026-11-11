@@ -92,14 +92,14 @@ class MainActivity : ComponentActivity() {
                     .background(Color(0xFFF7F7F7))
             ) {
                 // 左侧标题
-                Text(
+                /*Text(
                     text = context.getString(R.string.app_name),
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .padding(start = 36.dp),
                     fontSize = 14.sp,
                     color = Color.Black
-                )
+                )*/
 
                 Box(
                     modifier = Modifier
