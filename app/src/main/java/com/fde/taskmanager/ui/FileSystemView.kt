@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import com.fde.taskmanager.ui.theme.LocalTaskColors
 
 @Composable
 fun FileSystemView(searchBarValue: String) {
@@ -95,7 +96,10 @@ fun FileSystemView(searchBarValue: String) {
 fun DiskPartitionsTableHeader(diskHeaderWeights: MutableList<Float>) {
     val headerWidthState = remember { mutableStateOf(960.dp) }
     val density = LocalDensity.current
-    HorizontalDivider(modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E9EB))
+    HorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        color = LocalTaskColors.current.divider
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -172,7 +176,10 @@ fun DiskPartitionsTableHeader(diskHeaderWeights: MutableList<Float>) {
             )
         }
     }
-    HorizontalDivider(modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E9EB))
+    HorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        color = LocalTaskColors.current.divider
+    )
 }
 
 @Composable
@@ -222,7 +229,7 @@ fun DiskPartitionItem(
                                 .width(180.dp)
                                 .height(22.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(Color(0xffEBEBEB))
+                                .background(LocalTaskColors.current.progressTrack)
                         ) {
                             Row {
                                 if (proportion1 != 0f) {
@@ -236,7 +243,7 @@ fun DiskPartitionItem(
                                         modifier = Modifier
                                             .fillMaxHeight()
                                             .weight(if (proportion2 > 0f) proportion2 else 1f)
-                                            .background(Color(0xffEBEBEB))
+                                            .background(LocalTaskColors.current.progressTrack)
                                     )
                                 }
                             }

@@ -44,6 +44,8 @@ import com.fde.taskmanager.ui.NavOuterBox
 import com.fde.taskmanager.ui.ProcessView
 import com.fde.taskmanager.ui.ResourceView
 import com.fde.taskmanager.ui.WindowButtonsBar
+import com.fde.taskmanager.ui.theme.LocalTaskColors
+import com.fde.taskmanager.ui.theme.TaskmanagerTheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
 
         BackgroundTask.startBackgroundTask(context =  this)
         toolbar_compose_view!!.setContent {
+            TaskmanagerTheme {
             var isHidden = remember { mutableStateOf(true) }
             var isSimple = remember { mutableStateOf(false) }
             val searchBarValueState = remember { mutableStateOf("") }
@@ -89,7 +92,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .height(50.dp)
                     .fillMaxWidth()
-                    .background(Color(0xFFF7F7F7))
+                    .background(LocalTaskColors.current.toolbar)
             ) {
                 // 左侧标题
                 /*Text(
@@ -123,9 +126,11 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+            }
         }
 
         main_frame_compose_view!!.setContent {
+            TaskmanagerTheme {
             val navController = rememberNavController()
             val displayModeState = remember { mutableStateOf(DisplayMode.ALL_PROCESSES) }
             // `isToolbarHidden` should be synchronized with 
@@ -234,6 +239,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
         setupTransparentCaptionBar()

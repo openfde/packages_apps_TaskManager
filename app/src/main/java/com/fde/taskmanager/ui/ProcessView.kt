@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fde.taskmanager.Adapters
@@ -76,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fde.taskmanager.BackgroundTask
 import com.fde.taskmanager.MainActivity
+import com.fde.taskmanager.ui.theme.LocalTaskColors
 import android.view.PointerIcon as PointerIcon1
 import androidx.compose.ui.input.pointer.PointerIcon as PointerIcon2
 
@@ -124,7 +124,7 @@ fun HeaderDivider(
                     }
                 }
             },
-        color = Color(0x0D000000)
+        color = LocalTaskColors.current.fieldBorder
     )
 }
 
@@ -143,7 +143,10 @@ fun TasksTableHeader(
     val headerWidthState = remember { mutableStateOf(960.dp) }
     val density = LocalDensity.current
 
-    HorizontalDivider(modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E9EB))
+    HorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        color = LocalTaskColors.current.divider
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -450,7 +453,10 @@ fun TasksTableHeader(
             )
         }
     }
-    HorizontalDivider(modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E9EB))
+    HorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        color = LocalTaskColors.current.divider
+    )
 }
 
 enum class DisplayMode {
@@ -489,7 +495,7 @@ fun ProcessView(
         listState.scrollToItem(0)
     }
 
-    Column(modifier = Modifier.background(Color(0xFFFCFDFF))) {
+    Column(modifier = Modifier.background(LocalTaskColors.current.background)) {
 
         TasksTableHeader(sortModeState.value, onSortModeChange = {
             sortModeState.value = it
@@ -522,7 +528,7 @@ fun ProcessView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                if (index % 2 == 0) Color.Blue else Color(0xFFFF0000) // 偶数白色，奇数灰色
+                                if (index % 2 == 0) LocalTaskColors.current.surface else LocalTaskColors.current.surfaceAlt // 偶数白色，奇数灰色
                             )
                     )
                 }
@@ -782,7 +788,9 @@ fun TaskItem(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
                 .clickable(onClick = {})
-                .background(if (index % 2 == 0) Color.White else Color(0xFFF5F5F5))
+                .background(
+                    if (index % 2 == 0) LocalTaskColors.current.surface else LocalTaskColors.current.surfaceAlt
+                )
                 .onGloballyPositioned { coordinates ->
                     globalPositionState.value = coordinates.positionInRoot()
                 }

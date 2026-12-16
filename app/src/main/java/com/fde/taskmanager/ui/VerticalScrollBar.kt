@@ -26,6 +26,7 @@ import kotlin.ranges.rangeTo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.PointerEventType
+import com.fde.taskmanager.ui.theme.LocalTaskColors
 
 
 @Composable
@@ -37,8 +38,8 @@ fun VerticalScrollBar(
     // 自定义滚动条
     val scrollbarWidth = 8.dp
     val scrollbarRadius = 8f
-    val scrollbarColor = Color(0xFF999999)
-    val hoverColor: Color = Color(0x40000000)
+    val scrollbarColor = LocalTaskColors.current.scrollbar
+    val hoverColor: Color = LocalTaskColors.current.scrollbarActive
     val isDragging = remember { mutableStateOf(false) }
     val dragOffset = remember { mutableStateOf(0f) }
     val containerHeight = remember { mutableStateOf(0f) }
