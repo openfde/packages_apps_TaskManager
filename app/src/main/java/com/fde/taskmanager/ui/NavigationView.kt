@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.fde.taskmanager.MainActivity.ToolbarViewModel
 import com.fde.taskmanager.R
 import com.fde.taskmanager.SPUtils
+import com.fde.taskmanager.ui.theme.LocalTaskColors
 
 
 sealed class AppRoute(val route: String) {
@@ -68,12 +68,12 @@ fun SearchBar(
             .padding(end = 8.dp)
             .size(width = 160.dp, height = 30.dp)
             .background(
-                color = Color(0x0D000000), // 设置背景颜色为 #0d000000
+                color = LocalTaskColors.current.fieldBg, // 设置背景颜色为 #0d000000
                 shape = RoundedCornerShape(6.dp)
             )
             .border(
                 width = 1.dp,
-                color = Color.Black.copy(alpha = 0.05f), // 边框风格 border: 1px solid rgba(0, 0, 0, 0.05)
+                color = LocalTaskColors.current.fieldBorder, // 边框风格 border: 1px solid rgba(0, 0, 0, 0.05)
                 shape = RoundedCornerShape(6.dp)
             )
             .padding(horizontal = 8.dp),
@@ -308,7 +308,7 @@ fun WindowButtonsBar(
                     }
                     Row(modifier = Modifier.fillMaxWidth().padding(start = 5.dp) ){
                         Text("${context.getString(R.string.app_name_title)}:",
-                            color = Color.Black,
+                            color = LocalTaskColors.current.textPrimary,
                             modifier = Modifier
                                 .width(100.dp).height(32.dp),
                             textAlign = TextAlign.Start)
@@ -319,7 +319,7 @@ fun WindowButtonsBar(
                     }
                     Row(modifier = Modifier.fillMaxWidth().padding(start = 5.dp)) {
                         Text("${context.getString(R.string.app_version)}:",
-                            color = Color.Black,
+                            color = LocalTaskColors.current.textPrimary,
                             modifier = Modifier
                                 .width(100.dp).height(32.dp),
                             textAlign = TextAlign.Start)
@@ -474,7 +474,7 @@ fun NavInnerBox(name: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier.background(
-                if (selected) Color.White else Color(0x0A000000)
+                if (selected) LocalTaskColors.current.tabSelectedBg else LocalTaskColors.current.tabUnselectedBg
             )
         ) {
             Text(
@@ -494,10 +494,10 @@ fun NavOuterBox(navViewModel: ToolbarViewModel) {
             .size(295.dp, 32.dp)
             .alpha(1f)
             .background(
-                color = Color(0x0A000000), shape = RoundedCornerShape(6.dp)
+                color = LocalTaskColors.current.tabUnselectedBg, shape = RoundedCornerShape(6.dp)
             )
             .border(
-                width = 1.dp, color = Color(0x0D000000), shape = RoundedCornerShape(6.dp)
+                width = 1.dp, color = LocalTaskColors.current.fieldBorder, shape = RoundedCornerShape(6.dp)
             ), contentAlignment = Alignment.Center
     ) {
         Row(
@@ -519,7 +519,7 @@ fun NavOuterBox(navViewModel: ToolbarViewModel) {
                     selectedItem.value = AppRoute.Process.route
                 })
             VerticalDivider(
-                modifier = Modifier.height(18.dp), color = Color(0x0D000000)
+                modifier = Modifier.height(18.dp), color = LocalTaskColors.current.fieldBorder
             )
             NavInnerBox(
                 name = context.getString(R.string.resources_tab),
@@ -533,7 +533,7 @@ fun NavOuterBox(navViewModel: ToolbarViewModel) {
                     selectedItem.value = AppRoute.Resource.route
                 })
             VerticalDivider(
-                modifier = Modifier.height(18.dp), color = Color(0x0D000000)
+                modifier = Modifier.height(18.dp), color = LocalTaskColors.current.fieldBorder
             )
             NavInnerBox(
                 name = context.getString(R.string.filesystems_tab),

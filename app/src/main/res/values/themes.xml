@@ -3,5 +3,6 @@
 
     <style name="Theme.Taskmanager" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">@font/alibaba_font</item>
+        <item name="android:windowBackground">@color/window_background</item>
     </style>
 </resources>

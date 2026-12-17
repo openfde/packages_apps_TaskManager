@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fde.taskmanager.Adapters
@@ -61,14 +60,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.graphics.drawable.toBitmap
+import kotlin.math.roundToInt
 
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onSizeChanged
@@ -76,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fde.taskmanager.BackgroundTask
 import com.fde.taskmanager.MainActivity
+import com.fde.taskmanager.ui.theme.LocalTaskColors
 import android.view.PointerIcon as PointerIcon1
 import androidx.compose.ui.input.pointer.PointerIcon as PointerIcon2
 
@@ -124,7 +124,7 @@ fun HeaderDivider(
                     }
                 }
             },
-        color = Color(0x0D000000)
+        color = LocalTaskColors.current.fieldBorder
     )
 }
 
@@ -143,7 +143,10 @@ fun TasksTableHeader(
     val headerWidthState = remember { mutableStateOf(960.dp) }
     val density = LocalDensity.current
 
-    HorizontalDivider(modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E9EB))
+    HorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        color = LocalTaskColors.current.divider
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -450,7 +453,10 @@ fun TasksTableHeader(
             )
         }
     }
-    HorizontalDivider(modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E9EB))
+    HorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        color = LocalTaskColors.current.divider
+    )
 }
 
 enum class DisplayMode {
@@ -489,7 +495,7 @@ fun ProcessView(
         listState.scrollToItem(0)
     }
 
-    Column(modifier = Modifier.background(Color(0xFFFCFDFF))) {
+    Column(modifier = Modifier.background(LocalTaskColors.current.background)) {
 
         TasksTableHeader(sortModeState.value, onSortModeChange = {
             sortModeState.value = it
@@ -522,7 +528,7 @@ fun ProcessView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                if (index % 2 == 0) Color.Blue else Color(0xFFFF0000) // 偶数白色，奇数灰色
+                                if (index % 2 == 0) LocalTaskColors.current.surface else LocalTaskColors.current.surfaceAlt // 偶数白色，奇数灰色
                             )
                     )
                 }
@@ -601,6 +607,7 @@ fun TaskItem(
     val priorityModificationSliderValue = remember { mutableIntStateOf(taskInfo.nice) }
 
     val iconSize = 24.dp
+    val rowHeightPx = with(LocalDensity.current) { 34.dp.roundToPx() }
 
     val (iconDrawable, iconBitmap, iconType) =
         remember(taskInfo.name, taskInfo.isAndroidApp) {
@@ -771,36 +778,27 @@ fun TaskItem(
     val searchBarFilteredBoolean =
         displayMode == DisplayMode.SEARCH_FILTERED_PROCESSES && (taskInfo.pid.toString()
             .contains(searchBarValue) || taskInfo.name.toString().contains(searchBarValue))
-
-    val density = LocalDensity.current
-    val globalPositionState = remember { mutableStateOf(Offset.Zero) }
-
     if (allProcessBoolean || myProcessBoolean || searchBarFilteredBoolean) {
         Row(
             modifier = Modifier
                 .height(34.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .clickable(onClick = {})
-                .background(if (index % 2 == 0) Color.White else Color(0xFFF5F5F5))
-                .onGloballyPositioned { coordinates ->
-                    globalPositionState.value = coordinates.positionInRoot()
-                }
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent()
                             if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                val localOffset = event.changes.first().position
-                                val location = IntArray(2)
-                                val globalX = location[0] + localOffset.x * density.density
-                                val globalY = location[1] + localOffset.y * density.density
-                                floatingMenuPosition.value = Offset(globalX, globalY)
+                                floatingMenuPosition.value = event.changes.first().position
                                 floatingMenuExpanded.value = true
                             }
                         }
                     }
-                },
+                }
+                .padding(horizontal = 8.dp)
+                .clickable(onClick = {})
+                .background(
+                    if (index % 2 == 0) LocalTaskColors.current.surface else LocalTaskColors.current.surfaceAlt
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
 
@@ -874,90 +872,93 @@ fun TaskItem(
         }
     }
 
-    DropdownMenu(
-        expanded = floatingMenuExpanded.value,
-        onDismissRequest = { floatingMenuExpanded.value = false },
-        offset = with(LocalDensity.current) {
-            DpOffset(
-                x = floatingMenuPosition.value.x.toDp(),
-                y = floatingMenuPosition.value.y.toDp() + globalPositionState.value.y.toDp()
+    Box(
+        modifier = Modifier.offset {
+            IntOffset(
+                floatingMenuPosition.value.x.roundToInt(),
+                floatingMenuPosition.value.y.roundToInt() - rowHeightPx
             )
-        },
-        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+        }
     ) {
-        // 属性
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.properties)) }, onClick = {
-                floatingMenuExpanded.value = false
-                floatingPropertiesWindowShow.value = true
-            }, modifier = Modifier
-                .height(32.dp)
-                .width(192.dp)
-        )
-        HorizontalDivider()
-        // 内存映射（隐藏）
-//        DropdownMenuItem(
-//            text = { Text(text= stringResource(R.string.memory_mapping)) }, onClick = {
-//            }, modifier = Modifier
-//                .height(32.dp)
-//                .width(192.dp)
-//        )
-        // 打开文件（隐藏）
-//        DropdownMenuItem(
-//            text = { Text(text= stringResource(R.string.open_file)) }, onClick = {
-//            }, modifier = Modifier
-//                .height(32.dp)
-//                .width(192.dp)
-//        )
-        // 更改优先级
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.change_priority)) }, onClick = {
-                floatingMenuExpanded.value = false
-                floatingPriorityModificationWindowShow.value = true
-            }, modifier = Modifier
-                .height(32.dp)
-                .width(192.dp)
-        )
-        // 设置关联（隐藏）
-//        DropdownMenuItem(
-//            text = { Text(text= stringResource(R.string.set_association)) }, onClick = {
-//            }, modifier = Modifier
-//                .height(32.dp)
-//                .width(192.dp)
-//        )
-        HorizontalDivider()
-        // 停止进程
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.stop_process)) }, onClick = {
-                TaskManagerBinder.killTaskByPid(taskInfo.pid)
-            }, modifier = Modifier
-                .height(32.dp)
-                .width(192.dp)
-        )
-        //继续（隐藏）
-//        DropdownMenuItem(
-//            text = { Text(text= stringResource(R.string.resume)) }, onClick = {
-//            }, modifier = Modifier
-//                .height(32.dp)
-//                .width(192.dp)
-//        )
-        //终止
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.stop)) }, onClick = {
-                TaskManagerBinder.killTaskByPid(taskInfo.pid)
-            }, modifier = Modifier
-                .height(32.dp)
-                .width(192.dp)
-        )
-        HorizontalDivider()
-        // 强制终止
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.force_stop)) }, onClick = {
-                TaskManagerBinder.killTaskByPid(taskInfo.pid)
-            }, modifier = Modifier
-                .height(32.dp)
-                .width(192.dp)
-        )
+        DropdownMenu(
+            expanded = floatingMenuExpanded.value,
+            onDismissRequest = { floatingMenuExpanded.value = false },
+            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+        ) {
+            // 属性
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.properties)) }, onClick = {
+                    floatingMenuExpanded.value = false
+                    floatingPropertiesWindowShow.value = true
+                }, modifier = Modifier
+                    .height(32.dp)
+                    .width(192.dp)
+            )
+            HorizontalDivider()
+            // 内存映射（隐藏）
+            //        DropdownMenuItem(
+            //            text = { Text(text= stringResource(R.string.memory_mapping)) }, onClick = {
+            //            }, modifier = Modifier
+            //                .height(32.dp)
+            //                .width(192.dp)
+            //        )
+            // 打开文件（隐藏）
+            //        DropdownMenuItem(
+            //            text = { Text(text= stringResource(R.string.open_file)) }, onClick = {
+            //            }, modifier = Modifier
+            //                .height(32.dp)
+            //                .width(192.dp)
+            //        )
+            // 更改优先级
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.change_priority)) }, onClick = {
+                    floatingMenuExpanded.value = false
+                    floatingPriorityModificationWindowShow.value = true
+                }, modifier = Modifier
+                    .height(32.dp)
+                    .width(192.dp)
+            )
+            // 设置关联（隐藏）
+            //        DropdownMenuItem(
+            //            text = { Text(text= stringResource(R.string.set_association)) }, onClick = {
+            //            }, modifier = Modifier
+            //                .height(32.dp)
+            //                .width(192.dp)
+            //        )
+            HorizontalDivider()
+            // 停止进程
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.stop_process)) }, onClick = {
+                    TaskManagerBinder.killTaskByPid(taskInfo.pid)
+                }, modifier = Modifier
+                    .height(32.dp)
+                    .width(192.dp)
+            )
+            //继续（隐藏）
+            //        DropdownMenuItem(
+            //            text = { Text(text= stringResource(R.string.resume)) }, onClick = {
+            //            }, modifier = Modifier
+            //                .height(32.dp)
+            //                .width(192.dp)
+            //        )
+            //终止
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.stop)) }, onClick = {
+                    TaskManagerBinder.killTaskByPid(taskInfo.pid)
+                }, modifier = Modifier
+                    .height(32.dp)
+                    .width(192.dp)
+            )
+            HorizontalDivider()
+            // 强制终止
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.force_stop)) }, onClick = {
+                    TaskManagerBinder.killTaskByPid(taskInfo.pid)
+                }, modifier = Modifier
+                    .height(32.dp)
+                    .width(192.dp)
+            )
+        }
     }
 }
 

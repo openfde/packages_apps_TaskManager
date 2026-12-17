@@ -45,9 +45,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fde.taskmanager.BackgroundTask
 import com.fde.taskmanager.R
 import com.fde.taskmanager.SPUtils
+import com.fde.taskmanager.ui.theme.LocalTaskColors
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
@@ -149,7 +151,7 @@ fun MemoryAndSwapAnnotationsLine(
                         .width(barWidthTotal)
                         .height(barHeight)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(Color(0xffEBEBEB))
+                        .background(LocalTaskColors.current.progressTrack)
                 ) {
                     Row {
                         if (capcities[i] != 0f) {
@@ -163,7 +165,7 @@ fun MemoryAndSwapAnnotationsLine(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .weight(1 - capcities[i])
-                                    .background(Color(0xffEBEBEB))
+                                    .background(LocalTaskColors.current.progressTrack)
                             )
                         }
                     }
@@ -516,8 +518,8 @@ fun ResourceView() {
             // 自定义滚动条
             val scrollbarWidth = 8.dp
             val scrollbarRadius = 8f
-            val scrollbarColor = Color(0xFF999999)
-            val hoverColor: Color = Color(0x40000000)
+            val scrollbarColor = LocalTaskColors.current.scrollbar
+            val hoverColor: Color = LocalTaskColors.current.scrollbarActive
             val scrollbarMargin = 0.dp
 
             val isDragging = remember { mutableStateOf(false) }
@@ -599,13 +601,14 @@ fun SmoothBezierLineChart(
     minValue: Float? = null,
     maxValue: Float? = null
 ) {
+    val taskColors = LocalTaskColors.current
     Canvas(modifier = modifier) {
         val referenceLineCount = 6
-        val referenceLineColor = Color(0x3300001A)
+        val referenceLineColor = taskColors.chartGrid
         val labelPaint = Paint().asFrameworkPaint().apply {
             isAntiAlias = true
             textSize = 10f
-            color = android.graphics.Color.argb(0xff, 0x47, 0x47, 0x47)
+            color = taskColors.chartLabel.toArgb()
         }
         repeat(yAxisLabels.size) { i ->
             val ratio = i / (referenceLineCount - 1f)
@@ -683,13 +686,14 @@ fun SmoothBezierAreaChart(
     yAxisLabels: List<String> = listOf("0%", "20%", "40%", "60%", "80%", "100%"),
     strokeWidth: Float = 4f, minValue: Float? = null, maxValue: Float? = null
 ) {
+    val taskColors = LocalTaskColors.current
     Canvas(modifier = modifier) {
         val referenceLineCount = 6
-        val referenceLineColor = Color(0x3300001A)
+        val referenceLineColor = taskColors.chartGrid
         val labelPaint = Paint().asFrameworkPaint().apply {
             isAntiAlias = true
             textSize = 10f
-            color = android.graphics.Color.argb(0xff, 0x47, 0x47, 0x47)
+            color = taskColors.chartLabel.toArgb()
         }
 
         // 绘制参考线
