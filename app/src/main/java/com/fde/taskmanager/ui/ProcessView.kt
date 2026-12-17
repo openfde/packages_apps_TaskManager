@@ -607,6 +607,7 @@ fun TaskItem(
     val priorityModificationSliderValue = remember { mutableIntStateOf(taskInfo.nice) }
 
     val iconSize = 24.dp
+    val rowHeightPx = with(LocalDensity.current) { 34.dp.roundToPx() }
 
     val (iconDrawable, iconBitmap, iconType) =
         remember(taskInfo.name, taskInfo.isAndroidApp) {
@@ -875,7 +876,7 @@ fun TaskItem(
         modifier = Modifier.offset {
             IntOffset(
                 floatingMenuPosition.value.x.roundToInt(),
-                floatingMenuPosition.value.y.roundToInt()
+                floatingMenuPosition.value.y.roundToInt() - rowHeightPx
             )
         }
     ) {
