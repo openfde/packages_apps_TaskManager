@@ -1,6 +1,6 @@
 package com.fde.taskmanager.ui
 
-import android.content.pm.PackageManager
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Drawable
 import android.util.Base64
@@ -40,7 +40,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -52,7 +51,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -479,7 +477,9 @@ fun ProcessView(
     toolbarViewModel: MainActivity.ToolbarViewModel
 ) {
     val taskInfoList = BackgroundTask.taskInfoList.collectAsStateWithLifecycle()
-    val userName = TaskManagerBinder.getUserName()
+    // getUserName() is a binder call; memoize it so ProcessView doesn't call it on
+    // every recomposition.
+    val userName = remember { mutableStateOf(TaskManagerBinder.getUserName()) }
     val sortModeState = remember { mutableStateOf(SortMode.BY_MEMORY_REVERSE) }
     val appResponseState = remember { mutableStateOf<Adapters.AppsResponse?>(null) }
     val taskHeaderItemWeightsState = remember {
@@ -487,12 +487,35 @@ fun ProcessView(
             0.16f, 0.08f, 0.09f, 0.12f, 0.09f, 0.09f, 0.09f, 0.09f, 0.09f, 0.09f
         )
     }
-    val drawablesMap = remember { mutableStateMapOf<String, Drawable?>() }
-    val bitmapsMap = remember { mutableStateMapOf<String, ImageBitmap?>() }
     val listState = remember { LazyListState() }
 
     LaunchedEffect(sortModeState.value) {
         listState.scrollToItem(0)
+    }
+
+    // Filter + sort once per data/state change instead of inside the LazyColumn
+    // lambda, which previously re-sorted the whole list on every recomposition.
+    val displayTaskList = remember(
+        taskInfoList.value, displayMode, searchBarValue, sortModeState.value, userName.value
+    ) {
+        val base = when (displayMode) {
+            DisplayMode.MY_PROCESSES -> taskInfoList.value.filter { it.user == userName.value }
+            DisplayMode.SEARCH_FILTERED_PROCESSES -> taskInfoList.value.filter {
+                it.pid.toString().contains(searchBarValue) ||
+                    it.name?.contains(searchBarValue) == true
+            }
+            else -> taskInfoList.value
+        }
+        when (sortModeState.value) {
+            SortMode.BY_NAME_SEQUENTIAL -> base.sortedBy { it.name }
+            SortMode.BY_NAME_REVERSE -> base.sortedByDescending { it.name }
+            SortMode.BY_ID_SEQUENTIAL -> base.sortedBy { it.pid }
+            SortMode.BY_ID_REVERSE -> base.sortedByDescending { it.pid }
+            SortMode.BY_MEMORY_SEQUENTIAL -> base.sortedBy { it.rss }
+            SortMode.BY_MEMORY_REVERSE -> base.sortedByDescending { it.rss }
+            SortMode.BY_CPU_REVERSE -> base.sortedByDescending { it.cpuUsage }
+            SortMode.BY_CPU_SEQUENTIAL -> base.sortedBy { it.cpuUsage }
+        }
     }
 
     Column(modifier = Modifier.background(LocalTaskColors.current.background)) {
@@ -503,33 +526,14 @@ fun ProcessView(
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(state = listState) {
                 itemsIndexed(
-                    items = when (sortModeState.value) {
-                        SortMode.BY_NAME_SEQUENTIAL -> taskInfoList.value.sortedBy { it.name }
-                        SortMode.BY_NAME_REVERSE -> taskInfoList.value.sortedByDescending { it.name }
-                        SortMode.BY_ID_SEQUENTIAL -> taskInfoList.value.sortedBy { it.pid }
-                        SortMode.BY_ID_REVERSE -> taskInfoList.value.sortedByDescending { it.pid }
-                        SortMode.BY_MEMORY_SEQUENTIAL -> taskInfoList.value.sortedBy { it.rss }
-                        SortMode.BY_MEMORY_REVERSE -> taskInfoList.value.sortedByDescending { it.rss }
-                        SortMode.BY_CPU_REVERSE -> taskInfoList.value.sortedByDescending { it.cpuUsage }
-                        SortMode.BY_CPU_SEQUENTIAL -> taskInfoList.value.sortedBy { it.cpuUsage }
-                    },
+                    items = displayTaskList,
                     key = { _, item -> item.pid }
-                ) { index, task->
+                ) { index, task ->
                     TaskItem(
                         taskInfo = task,
-                        displayMode = displayMode,
-                        userName = userName!!,
-                        searchBarValue = searchBarValue,
                         appResponse = appResponseState.value,
                         weights = taskHeaderItemWeightsState,
-                        drawablesMap = drawablesMap,
-                        bitmapsMap = bitmapsMap,
-                        index = index,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                if (index % 2 == 0) LocalTaskColors.current.surface else LocalTaskColors.current.surfaceAlt // 偶数白色，奇数灰色
-                            )
+                        index = index
                     )
                 }
             }
@@ -582,20 +586,76 @@ fun PrioritySlider(
     )
 }
 
-enum class IconType {
-    ANDROID_BITMAP_ICON, ANDROID_DRAWABLE_ICON, ANDROID_NULL_ICON, LINUX_BITMAP_ICON, LINUX_NULL_ICON
+// Icon bitmaps are cached per app name for the whole process. They survive
+// recompositions and tab switches, so icons are decoded at most once per app.
+private val androidIconDrawableCache = HashMap<String, Drawable?>()
+private val processIconBitmapCache = HashMap<String, ImageBitmap?>()
+
+/**
+ * Resolves and caches a process icon.
+ *
+ * - Android apps: loads the icon drawable via the package manager once, converts it
+ *   to a downscaled [ImageBitmap] once, and reuses it. Previously toBitmap() was
+ *   called on every recomposition of a visible row, which was a major scroll-jank
+ *   source.
+ * - Linux apps: decodes the Base64 icon from [appResponse] once (the response is
+ *   currently always null, so these fall back to the Linux placeholder icon).
+ */
+private fun resolveProcessIcon(
+    context: Context,
+    taskInfo: Adapters.TaskInfo,
+    appResponse: Adapters.AppsResponse?,
+    iconSizePx: Int
+): ImageBitmap? {
+    val key = taskInfo.name ?: return null
+    // Short-circuit once resolved (including "not found") so we never re-resolve.
+    if (processIconBitmapCache.containsKey(key)) {
+        return processIconBitmapCache[key]
+    }
+
+    val resolved: ImageBitmap? = if (taskInfo.isAndroidApp) {
+        try {
+            val drawable = if (androidIconDrawableCache.containsKey(key)) {
+                androidIconDrawableCache[key]
+            } else {
+                val loaded = try {
+                    context.packageManager.getApplicationIcon(key)
+                } catch (e: Exception) {
+                    null
+                }
+                androidIconDrawableCache[key] = loaded
+                loaded
+            }
+            drawable?.toBitmap(width = iconSizePx, height = iconSizePx)?.asImageBitmap()
+        } catch (e: Exception) {
+            null
+        }
+    } else {
+        val appInfoIndex = appResponse?.data?.data?.indexOfFirst {
+            key.lowercase().contains(it.Name.lowercase())
+        } ?: -1
+        if (appInfoIndex == -1) {
+            null
+        } else {
+            try {
+                val iconB64String = appResponse!!.data.data[appInfoIndex].Icon
+                val imageBytes = Base64.decode(iconB64String, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size).asImageBitmap()
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    processIconBitmapCache[key] = resolved
+    return resolved
 }
 
 @Composable
 fun TaskItem(
     taskInfo: Adapters.TaskInfo,
-    displayMode: DisplayMode,
-    userName: String,
-    searchBarValue: String,
     appResponse: Adapters.AppsResponse?,
     weights: MutableList<Float>,
-    drawablesMap: MutableMap<String, Drawable?>,
-    bitmapsMap: MutableMap<String, ImageBitmap?>,
     index: Int,
     modifier: Modifier = Modifier
 ) {
@@ -608,58 +668,14 @@ fun TaskItem(
 
     val iconSize = 24.dp
     val rowHeightPx = with(LocalDensity.current) { 34.dp.roundToPx() }
+    val iconSizePx = with(LocalDensity.current) { iconSize.roundToPx() }
 
-    val (iconDrawable, iconBitmap, iconType) =
-        remember(taskInfo.name, taskInfo.isAndroidApp) {
-            if (taskInfo.isAndroidApp) {
-                try {
-                    val iconType = IconType.ANDROID_DRAWABLE_ICON
-                    if (!drawablesMap.containsKey(taskInfo.name.toString())) {
-                        val pm: PackageManager = context.packageManager
-                        val iconDrawable = pm.getApplicationIcon(taskInfo.name.toString())
-                        drawablesMap.put(taskInfo.name.toString(), iconDrawable)
-                        Triple(iconDrawable, null, iconType)
-                    } else if (drawablesMap.get(taskInfo.name.toString()) == null) {
-                        Triple(null, null, IconType.ANDROID_NULL_ICON)
-                    } else {
-                        val iconDrawableCache = drawablesMap.get(taskInfo.name.toString())
-                        Triple(iconDrawableCache, null, iconType)
-                    }
-                } catch (e: PackageManager.NameNotFoundException) {
-                    drawablesMap.put(taskInfo.name.toString(), null)
-                    Triple(null, null, IconType.ANDROID_NULL_ICON)
-                }
-            } else {
-                val iconType = IconType.LINUX_BITMAP_ICON
-                if (appResponse == null) {
-                    Triple(null, null, IconType.LINUX_NULL_ICON)
-                } else {
-                    if (!bitmapsMap.containsKey(taskInfo.name.toString())) {
-                        val appInfoIndex = appResponse.data.data.indexOfFirst {
-                            taskInfo.name!!.lowercase().contains(it.Name.lowercase())
-                        }
-                        if (appInfoIndex == -1) {
-                            bitmapsMap.put(taskInfo.name.toString(), null)
-                            Triple(null, null, IconType.LINUX_NULL_ICON)
-                        } else {
-                            val iconB64String = appResponse.data.data[appInfoIndex].Icon
-                            val imageBytes = Base64.decode(iconB64String, Base64.DEFAULT)
-                            val iconBitmap =
-                                BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
-                                    .asImageBitmap()
-                            bitmapsMap.put(taskInfo.name.toString(), iconBitmap)
-                            Triple(null, iconBitmap, iconType)
-                        }
-                    } else if (bitmapsMap.get(taskInfo.name.toString()) == null) {
-                        Triple(null, null, IconType.LINUX_NULL_ICON)
-                    } else {
-                        val iconBitmapCache = bitmapsMap.get(taskInfo.name.toString())
-                        Triple(null, iconBitmapCache, iconType)
-                    }
-                }
-            }
-        }
-
+    // Resolve the icon once per app and cache the downscaled bitmap, so the
+    // drawable->bitmap conversion never happens again on later recompositions
+    // (previously toBitmap() ran on every single recomposition of a visible row).
+    val iconBitmap = remember(taskInfo.name, taskInfo.isAndroidApp) {
+        resolveProcessIcon(context, taskInfo, appResponse, iconSizePx)
+    }
 
     if (floatingPropertiesWindowShow.value) {
         AlertDialog(onDismissRequest = {
@@ -772,37 +788,35 @@ fun TaskItem(
         })
     }
 
-    val allProcessBoolean =
-        displayMode == DisplayMode.ALL_PROCESSES || displayMode == DisplayMode.ACTIVE_PROCESSES
-    val myProcessBoolean = displayMode == DisplayMode.MY_PROCESSES && taskInfo.user == userName
-    val searchBarFilteredBoolean =
-        displayMode == DisplayMode.SEARCH_FILTERED_PROCESSES && (taskInfo.pid.toString()
-            .contains(searchBarValue) || taskInfo.name.toString().contains(searchBarValue))
-    if (allProcessBoolean || myProcessBoolean || searchBarFilteredBoolean) {
-        Row(
-            modifier = Modifier
-                .height(34.dp)
-                .fillMaxWidth()
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                floatingMenuPosition.value = event.changes.first().position
-                                floatingMenuExpanded.value = true
-                            }
+    // Display filtering (MY_PROCESSES / search) is now done upstream in
+    // ProcessView, so every composed row is guaranteed to be visible.
+    Row(
+        modifier = Modifier
+            .height(34.dp)
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                            floatingMenuPosition.value = event.changes.first().position
+                            floatingMenuExpanded.value = true
                         }
                     }
                 }
-                .padding(horizontal = 8.dp)
-                .clickable(onClick = {})
-                .background(
-                    if (index % 2 == 0) LocalTaskColors.current.surface else LocalTaskColors.current.surfaceAlt
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+            }
+            .padding(horizontal = 8.dp)
+            .clickable(onClick = {})
+            .background(
+                if (index % 2 == 0) LocalTaskColors.current.surface else LocalTaskColors.current.surfaceAlt
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
 
-            val m = listOf(
+        // Precompute the row's display strings once per TaskInfo update instead of
+        // allocating a new 10-element list on every recomposition.
+        val values = remember(taskInfo) {
+            listOf(
                 taskInfo.name.toString(),
                 taskInfo.user.toString(),
                 toStringWithUnit(taskInfo.vmsize),
@@ -814,61 +828,38 @@ fun TaskItem(
                 toStringWithUnit(taskInfo.readIssued),
                 toStringWithUnit(taskInfo.writeIssued)
             )
-            for (index in 0 until 10) Row(
-                modifier = Modifier
-                    .weight(weights[index])
-                    .padding(start = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (index == 0) {
-                    if (taskInfo.isAndroidApp) {
-                        if (iconType == IconType.ANDROID_BITMAP_ICON && iconBitmap != null) {
-                            // android bitmap
-                            Image(
-                                bitmap = iconBitmap,
-                                modifier = Modifier.size(iconSize),
-                                contentDescription = null
-                            )
-                        } else if (iconType == IconType.ANDROID_DRAWABLE_ICON && iconDrawable != null) {
-                            // android drawable
-                            Image(
-                                bitmap = iconDrawable.toBitmap().asImageBitmap(),
-                                modifier = Modifier.size(iconSize),
-                                contentDescription = null
-                            )
-                        } else if (iconType == IconType.ANDROID_NULL_ICON) {
-                            // not found
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_android),
-                                modifier = Modifier.size(iconSize),
-                                contentDescription = null
-                            )
-                        }
-                    } else {
-                        // linux app
-                        if (iconType == IconType.LINUX_BITMAP_ICON && iconBitmap != null) {
-                            Image(
-                                bitmap = iconBitmap,
-                                modifier = Modifier.size(iconSize),
-                                contentDescription = null
-                            )
-                        } else if (iconType == IconType.LINUX_NULL_ICON) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_linux),
-                                modifier = Modifier.size(iconSize),
-                                contentDescription = null
-                            )
-                        }
-                    }
+        }
+        for (col in 0 until 10) Row(
+            modifier = Modifier
+                .weight(weights[col])
+                .padding(start = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (col == 0) {
+                if (iconBitmap != null) {
+                    Image(
+                        bitmap = iconBitmap,
+                        modifier = Modifier.size(iconSize),
+                        contentDescription = null
+                    )
+                } else {
+                    // not found -> fallback vector
+                    Image(
+                        painter = painterResource(
+                            id = if (taskInfo.isAndroidApp) R.drawable.ic_android else R.drawable.ic_linux
+                        ),
+                        modifier = Modifier.size(iconSize),
+                        contentDescription = null
+                    )
                 }
-                Text(
-                    text = m[index].toString(),
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
+            Text(
+                text = values[col],
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 

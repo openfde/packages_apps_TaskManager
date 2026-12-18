@@ -182,29 +182,29 @@ object BackgroundTask {
                 try {
                     val tasks = TaskManagerBinder.getTasks()
                     val currentPids = TaskManagerBinder.getTaskPids().toSet()
-                    val workingList = _taskInfoList.value.filter { it.pid in currentPids }.toMutableList()
-                    val existingMap = workingList.associateBy { it.pid }
-
-                    val batchSize = 20
-                    var currentIndex = 0
-                    while (currentIndex < tasks.size) {
-                        val endIndex = minOf(currentIndex + batchSize, tasks.size)
-                        val batch = tasks.subList(currentIndex, endIndex)
-                        for (task in batch) {
-                            if (existingMap.containsKey(task.pid)) {
-                                val index = workingList.indexOfFirst { it.pid == task.pid }
-                                if (index != -1) workingList[index] = task
-                            } else {
-                                workingList.add(task)
-                            }
-                        }
-                        currentIndex = endIndex
+                    val oldList = _taskInfoList.value
+                    // Linear merge (O(n)) instead of the previous O(n^2) indexOfFirst scan.
+                    val merged = ArrayList<Adapters.TaskInfo>(tasks.size)
+                    val seenPids = HashSet<Int>(tasks.size * 2)
+                    for (task in tasks) {
+                        merged.add(task)
+                        seenPids.add(task.pid)
                     }
-                    _taskInfoList.value = workingList.sortedBy { it.pid }
+                    // Keep previously cached entries that are still alive but were not
+                    // included in this poll, so rows don't drop and re-appear mid-refresh.
+                    for (cached in oldList) {
+                        if (cached.pid in currentPids && cached.pid !in seenPids) {
+                            merged.add(cached)
+                        }
+                    }
+                    _taskInfoList.value = merged
                 } catch (e: Exception) {
                     Log.e("BackgroundTask", "Error updating task list", e)
                 }
-//                delay(500)
+                // Throttle the refresh rate. Without this delay the loop re-emits a new
+                // list at binder speed, which makes the whole LazyColumn re-compose on
+                // every frame and causes janky scrolling.
+                delay(1000)
             }
         }
     }
