@@ -12,6 +12,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -88,12 +90,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .height(50.dp)
+                    .height(44.dp)
                     .fillMaxWidth()
                     .background(LocalTaskColors.current.toolbar)
             ) {
+                // 右侧给系统窗口按钮（恢复/最小化/最大化/关闭）预留的宽度
+                val captionReservedWidth = 160.dp
+                // 导航标签（进程/资源/文件系统）固定宽度
+                val navBoxWidth = 295.dp
+                // 窗口选项按钮及其内边距占用的宽度
+                // （Row 左右 padding 12 + 间距 8 + 按钮 26 + 按钮右侧 padding 8 + 搜索框右侧 padding 8）
+                val optionsButtonWidth = 74.dp
+                val minSearchGap = 8.dp
+                val availableWidth = maxWidth - captionReservedWidth
+                // 窗口变窄时搜索框动态收缩，避免与导航标签重叠
+                val searchBarWidth: Dp =
+                    ((availableWidth - navBoxWidth) / 2 - optionsButtonWidth - minSearchGap)
+                        .coerceIn(0.dp, 160.dp)
+
                 // 左侧标题
                 /*Text(
                     text = context.getString(R.string.app_name),
@@ -107,14 +123,14 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(end = 160.dp)
+                        .padding(end = captionReservedWidth)
                 ) {
                     NavOuterBox(toolbarViewModel)
                 }
 
                 Box(
                     modifier = Modifier
-                        .padding(end = 160.dp)
+                        .padding(end = captionReservedWidth)
                         .align(Alignment.CenterEnd)
                 ) {
                     WindowButtonsBar(
@@ -122,7 +138,8 @@ class MainActivity : ComponentActivity() {
                         isHidden,
                         isSimple,
                         mWindowingMode,
-                        mIsSystemBarVisible
+                        mIsSystemBarVisible,
+                        searchBarWidth
                     )
                 }
             }

@@ -44,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,12 +62,12 @@ sealed class AppRoute(val route: String) {
 
 @Composable
 fun SearchBar(
-    text: String, onValueChange: (String) -> Unit
+    text: String, onValueChange: (String) -> Unit, width: Dp = 160.dp
 ) {
     Row(
         modifier = Modifier
             .padding(end = 8.dp)
-            .size(width = 160.dp, height = 30.dp)
+            .size(width = width, height = 30.dp)
             .background(
                 color = LocalTaskColors.current.fieldBg, // 设置背景颜色为 #0d000000
                 shape = RoundedCornerShape(6.dp)
@@ -153,7 +154,8 @@ fun WindowButtonsBar(
     isButtonHidden: MutableState<Boolean>,
     isButtonSimple: MutableState<Boolean>,
     windowingMode: MutableState<Int>?,
-    isSystemBarVisible: MutableState<Boolean>?
+    isSystemBarVisible: MutableState<Boolean>?,
+    searchBarWidth: Dp = 160.dp
 ) {
 
     val windowOptionsDropdownMenuOffset = remember {
@@ -352,7 +354,7 @@ fun WindowButtonsBar(
             }
         }
 
-        if(!isSearchBarHidden.value) {
+        if(!isSearchBarHidden.value && searchBarWidth >= 48.dp) {
             SearchBar(
                 text = searchBarValueState.value, onValueChange = { it ->
                     toolbarViewModel.changeSearchBarValue(it)
@@ -360,8 +362,8 @@ fun WindowButtonsBar(
                     if (it != "") {
                         toolbarViewModel.changeDisplayMode(DisplayMode.SEARCH_FILTERED_PROCESSES)
                     }
-            })
-        } else Spacer(modifier = Modifier.width(160.dp))
+            }, width = searchBarWidth)
+        } else Spacer(modifier = Modifier.width(searchBarWidth + 8.dp))
 
         Image(
             painter = painterResource(id = R.drawable.window_options_button),
